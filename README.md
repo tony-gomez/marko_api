@@ -1,6 +1,11 @@
 # marko_api
 
-A REST API that returns an optimal portfolio from a CSV of daily returns.
+A REST API that returns an optimal portfolio from a CSV of daily returns. Built with Python,
+FastAPI and SciPy for Fintual's technical challenge.
+
+- **Question 1, the implementation:** this repository, described below.
+- **Question 2, the system design:** [docs/system-design.md](docs/system-design.md), summarised
+  [at the end](#question-2-system-design).
 
 ## Run it
 
@@ -135,5 +140,26 @@ app/
   config.py      settings (MARKO_* environment variables, all optional)
 tests/
 deploy/          production Compose file, Caddy config and server scripts
+docs/            system design for Question 2
 .github/         CI and deploy workflows
 ```
+
+## Question 2: system design
+
+A proposed architecture for taking the optimiser to production and integrating it with the
+Fintual app.
+
+The design favours operational simplicity, availability and horizontal scaling, and reuses the
+implementation from Question 1.
+
+It covers:
+
+- 46 optimisations per second on average and 230 at peak.
+- A stateless API with multiple replicas.
+- PostgreSQL for saved portfolios.
+- Auditing, monitoring and fault tolerance.
+
+**[Read the full system design](docs/system-design.md)**
+
+The architecture described there is a production proposal, not the infrastructure implemented in
+this repository.
