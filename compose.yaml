@@ -1,0 +1,17 @@
+# Local development: hot reload, source mounted from the host.
+# Production lives in deploy/compose.prod.yaml.
+name: marko_api
+
+services:
+  api:
+    build:
+      context: .
+      target: dev
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./app:/code/app
+      - ./tests:/code/tests

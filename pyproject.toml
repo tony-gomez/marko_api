@@ -1,0 +1,69 @@
+[project]
+name = "marko-api"
+version = "0.1.0"
+description = "Portfolio optimisation API"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.166.0",
+    "numpy>=2.5.5",
+    "pandas>=3.1.2",
+    "pydantic-settings>=2.16.4",
+    "python-multipart>=0.0.34",
+    "scipy>=1.18.1",
+    "uvicorn[standard]>=0.56.0",
+]
+
+[tool.uv]
+package = false  # an application, not an installable library
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = [
+    "E", "W",  # pycodestyle
+    "F",       # pyflakes
+    "I",       # import order
+    "B",       # bugbear
+    "UP",      # modern syntax
+    "N",       # naming
+    "S",       # security
+    "C4",      # comprehensions
+    "SIM",     # simplifications
+    "RUF",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["app", "tests"]
+
+[[tool.mypy.overrides]]
+module = "scipy.*"  # ships no type information
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "--strict-markers --cov=app --cov-report=term-missing --cov-fail-under=90"
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+branch = true
+source = ["app"]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18.1",
+    "mypy>=2.4.1",
+    "pandas-stubs>=3.1.2.261202",
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
+]

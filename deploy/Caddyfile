@@ -1,0 +1,19 @@
+# SITE_ADDRESS is ":80" (plain HTTP on the instance IP) until a domain is set
+# in /opt/marko_api/.env, e.g. SITE_ADDRESS=api.example.com
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	# Slightly above MARKO_MAX_UPLOAD_BYTES so the API, not the proxy, explains the limit.
+	request_body {
+		max_size 10MB
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	reverse_proxy api:8000
+}

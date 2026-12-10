@@ -1,0 +1,51 @@
+# Production stack for the Lightsail instance. The deploy workflow copies this
+# directory's files to /opt/marko_api and runs deploy.sh there.
+name: marko_api
+
+services:
+  api:
+    image: ${API_IMAGE:?API_IMAGE must be set to the image to run}
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      MARKO_ENVIRONMENT: production
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+    expose:
+      - "8000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      # A domain name here makes Caddy obtain and renew HTTPS certificates itself.
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging: *logging
+
+volumes:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,103 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Commit SHA of an already-built image to roll back to. Empty = build and deploy this commit.
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+# One deploy at a time; a newer one waits instead of cancelling a half-finished one.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    if: ${{ !inputs.image_tag }}
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Publish image
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compute image name (registry paths must be lowercase)
+        id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: runtime
+          push: true
+          tags: |
+            ${{ steps.image.outputs.name }}:${{ github.sha }}
+            ${{ steps.image.outputs.name }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Deploy to Lightsail
+    needs: [ci, publish]
+    # Runs after a successful publish, or directly on a rollback (where ci and publish are skipped).
+    if: ${{ !cancelled() && (inputs.image_tag || needs.publish.result == 'success') }}
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    env:
+      SSH_HOST: ${{ secrets.LIGHTSAIL_HOST }}
+      SSH_USER: ${{ secrets.LIGHTSAIL_USER }}
+      IMAGE_TAG: ${{ inputs.image_tag || github.sha }}
+      APP_DIR: /opt/marko_api
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.LIGHTSAIL_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat >> ~/.ssh/config <<CONFIG
+          Host lightsail
+            HostName $SSH_HOST
+            User $SSH_USER
+            IdentityFile ~/.ssh/id_deploy
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+          CONFIG
+
+      - name: Copy deploy files
+        run: scp deploy/compose.prod.yaml deploy/Caddyfile deploy/deploy.sh "lightsail:$APP_DIR/"
+
+      - name: Pull image and restart
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$IMAGE_TAG"
+          # The registry token travels on stdin, so it never appears in a process list.
+          # shellcheck disable=SC2029  # expanding these variables on the runner is intended
+          printf '%s' "$GHCR_TOKEN" | ssh lightsail \
+            "API_IMAGE='$image' GHCR_USER='$GITHUB_ACTOR' bash '$APP_DIR/deploy.sh'"
+          echo "Deployed \`$image\`" >> "$GITHUB_STEP_SUMMARY"
